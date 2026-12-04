@@ -1,0 +1,129 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portal Panel</title>
+<style>
+  :root{--bg:#0f0f10;--panel:#1a1a1c;--border:#2a2a2d;--txt:#e6e6e6;--muted:#8a8a90;--acc:#4e8cff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:Inter,system-ui,sans-serif;min-height:100vh}
+  header{padding:20px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  h1{font-size:18px;font-weight:600;margin:0}
+  .meta{font-size:13px;color:var(--muted)}
+  input{background:var(--panel);border:1px solid var(--border);color:var(--txt);border-radius:8px;padding:8px 12px;font-size:13px;outline:none;min-width:220px}
+  input:focus{border-color:var(--acc)}
+  main{padding:24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;cursor:pointer;transition:border-color .15s}
+  .card:hover{border-color:var(--acc)}
+  .thumb{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;display:block}
+  .info{padding:10px 12px;font-size:12px;color:var(--muted);line-height:1.5}
+  .info strong{color:var(--txt);font-weight:500;font-size:13px;display:block}
+  .empty{padding:80px 20px;text-align:center;color:var(--muted);font-size:14px;grid-column:1/-1}
+  .lock{padding:80px 20px;text-align:center;grid-column:1/-1}
+  .lock input{margin-bottom:12px}
+  .lock button{background:var(--acc);border:none;color:#fff;padding:8px 20px;border-radius:8px;cursor:pointer;font-size:13px}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;z-index:100;padding:24px}
+  .modal.open{display:flex}
+  .modal img{max-width:100%;max-height:100%;border-radius:8px}
+  .modal .close{position:absolute;top:16px;right:24px;color:#fff;font-size:28px;cursor:pointer;line-height:1;font-weight:300}
+  .err{color:#ff6b6b;font-size:12px;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Portal Captures</h1>
+    <div class="meta" id="count">loading…</div>
+  </div>
+  <input id="filter" placeholder="Filter by room…">
+</header>
+
+<main id="grid"></main>
+
+<div class="modal" id="modal">
+  <span class="close" onclick="closeModal()">×</span>
+  <img id="modalImg" src="">
+</div>
+
+<script>
+const SECRET = 'YOUR_SECRET';  // <-- change this
+const grid = document.getElementById('grid');
+const count = document.getElementById('count');
+const filter = document.getElementById('filter');
+const modal = document.getElementById('modal');
+const modalImg = document.getElementById('modalImg');
+
+let all = [];
+
+const urlKey = new URLSearchParams(location.search).get('key');
+if (urlKey !== SECRET) {
+  grid.innerHTML = `
+    <div class="lock">
+      <input id="pass" type="password" placeholder="Enter passkey">
+      <button onclick="unlock()">Unlock</button>
+      <div class="err" id="err"></div>
+    </div>`;
+  document.getElementById('pass').addEventListener('keydown', e => {
+    if (e.key === 'Enter') unlock();
+  });
+} else {
+  load();
+}
+
+function unlock(){
+  const v = document.getElementById('pass').value;
+  if (v === SECRET) {
+    history.replaceState({}, '', '?key=' + SECRET);
+    grid.innerHTML = '';
+    load();
+  } else {
+    document.getElementById('err').textContent = 'Wrong key';
+  }
+}
+
+async function load(){
+  try {
+    const r = await fetch('/list');
+    all = await r.json();
+    count.textContent = `${all.length} capture${all.length === 1 ? '' : 's'}`;
+    render(all);
+  } catch (e) {
+    grid.innerHTML = `<div class="empty">Failed to load: ${e.message}</div>`;
+  }
+}
+
+function render(items){
+  if (!items.length) {
+    grid.innerHTML = `<div class="empty">No captures yet.</div>`;
+    return;
+  }
+  grid.innerHTML = items.map(i => `
+    <div class="card" onclick="openModal('${i.key}')">
+      <img class="thumb" src="/view?k=${encodeURIComponent(i.key)}" loading="lazy">
+      <div class="info">
+        <strong>${i.room}</strong>
+        ${new Date(i.ts).toLocaleString()}<br>
+        ${i.ip || 'unknown'}
+      </div>
+    </div>
+  `).join('');
+}
+
+function openModal(key){
+  modalImg.src = '/view?k=' + encodeURIComponent(key);
+  modal.classList.add('open');
+}
+function closeModal(){
+  modal.classList.remove('open');
+  modalImg.src = '';
+}
+modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+
+filter.addEventListener('input', e => {
+  const q = e.target.value.toLowerCase();
+  render(all.filter(i => i.room.toLowerCase().includes(q)));
+});
+</script>
+</body>
+</html>
